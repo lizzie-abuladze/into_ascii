@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "asciizoom"
+version = "0.1.0"
+description = "Turn any image into a colored ASCII animation that zooms out from a close-up to the full picture."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = ["pillow>=9.1"]
+keywords = ["ascii", "ascii-art", "terminal", "animation", "image"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Environment :: Console",
+  "Topic :: Multimedia :: Graphics",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+asciizoom = "asciizoom.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
