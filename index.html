@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASCII kitty zoom-out</title>
+<style>
+:root{--bg:#050505;--fg:#d8d2c4;--dim:#7d786c;--hot:#ff7b8a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;min-height:100vh}
+.wrap{max-width:900px;margin:0 auto;padding:14px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
+button,label.btn{background:#16140f;color:var(--fg);border:1px solid #3a362c;padding:7px 12px;border-radius:4px;cursor:pointer;font:inherit}
+button:hover,label.btn:hover{border-color:var(--hot)}
+button:focus-visible,label.btn:focus-within{outline:2px solid var(--hot);outline-offset:2px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.row{display:flex;align-items:center;gap:6px;color:var(--dim)}
+input[type=range]{accent-color:var(--hot);width:110px}
+.stage{position:relative;background:#000;border:1px solid #1d1b15;border-radius:4px;overflow:hidden}
+canvas{display:block;width:100%;height:auto}
+.hud{position:absolute;left:12px;bottom:10px;color:var(--dim);font-size:12px;pointer-events:none;white-space:pre}
+.t{position:absolute;right:12px;top:10px;color:var(--hot);font-size:12px;pointer-events:none}
+.hint{color:var(--dim);margin:8px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <label class="btn">Choose photo<input id="file" type="file" accept="image/*"></label>
+    <button id="play">Replay</button>
+    <div class="row">length <input id="dur" type="range" min="4" max="20" value="10"> <span id="durv">10s</span></div>
+    <div class="row">start zoom <input id="zs" type="range" min="2" max="8" step="0.5" value="4"> <span id="zsv">4x</span></div>
+  </div>
+  <div class="stage">
+    <canvas id="c" width="900" height="700" aria-label="ASCII animation"></canvas>
+    <div class="t" id="t">t 00.00s</div>
+    <div class="hud" id="hud"></div>
+  </div>
+  <p class="hint" id="hint">Choose your kitty photo, then click the face on the photo to set where the close-up starts. Replay to run it again.</p>
+</div>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const CW=cv.width,CH=cv.height,CELLW=7,CELLH=10;
+const COLS=Math.floor(CW/CELLW),ROWS=Math.floor(CH/CELLH);
+const RAMP="ilcrxzoaenusmwdbQB@";
+const WORD="kitty";
+let img=null,data=null,iw=0,ih=0,face={x:.5,y:.3},start=0,raf=0,picking=false;
+
+function load(file){
+  const im=new Image();
+  im.onload=()=>{
+    const m=Math.min(1,900/Math.max(im.width,im.height));
+    iw=Math.round(im.width*m);ih=Math.round(im.height*m);
+    const o=document.createElement('canvas');o.width=iw;o.height=ih;
+    const x=o.getContext('2d');x.drawImage(im,0,0,iw,ih);
+    data=x.getImageData(0,0,iw,ih).data;img=im;
+    face={x:.5,y:.3};picking=true;
+    drawPreview();
+    document.getElementById('hint').textContent="Click the kitty's face to set the close-up point, then press Replay.";
+    cancelAnimationFrame(raf);
+  };
+  im.src=URL.createObjectURL(file);
+}
+function s0(){return Math.min(CW/iw,CH/ih)}
+function drawPreview(){
+  ctx.fillStyle='#000';ctx.fillRect(0,0,CW,CH);
+  const s=s0();ctx.drawImage(img,(CW-iw*s)/2,(CH-ih*s)/2,iw*s,ih*s);
+  const px=(CW-iw*s)/2+face.x*iw*s,py=(CH-ih*s)/2+face.y*ih*s;
+  ctx.strokeStyle='#ff7b8a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(px,py,18,0,7);ctx.stroke();
+}
+cv.addEventListener('click',e=>{
+  if(!img||!picking)return;
+  const r=cv.getBoundingClientRect(),X=(e.clientX-r.left)*CW/r.width,Y=(e.clientY-r.top)*CH/r.height,s=s0();
+  face.x=Math.min(1,Math.max(0,(X-(CW-iw*s)/2)/(iw*s)));
+  face.y=Math.min(1,Math.max(0,(Y-(CH-ih*s)/2)/(ih*s)));
+  drawPreview();
+});
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function frame(now){
+  const dur=+document.getElementById('dur').value,zs=+document.getElementById('zs').value;
+  const el=(now-start)/1000,hold=0.8;
+  const p=Math.min(1,Math.max(0,(el-hold)/dur)),e=ease(p);
+  const z=zs+(1-zs)*e;                      // zoom: close-up -> whole body
+  const fx=(face.x*iw)*(1-e)+(iw/2)*e;      // camera drifts from face to centre
+  const fy=(face.y*ih)*(1-e)+(ih/2)*e;
+  const s=s0()*z;
+  ctx.fillStyle='#000';ctx.fillRect(0,0,CW,CH);
+  ctx.font='10px ui-monospace,Menlo,Consolas,monospace';ctx.textBaseline='top';
+  let n=0;
+  for(let r=0;r<ROWS;r++){
+    for(let c=0;c<COLS;c++){
+      const sx=Math.floor(fx+(c*CELLW+CELLW/2-CW/2)/s),sy=Math.floor(fy+(r*CELLH+CELLH/2-CH/2)/s);
+      if(sx<0||sy<0||sx>=iw||sy>=ih)continue;
+      const i=(sy*iw+sx)*4,R=data[i],G=data[i+1],B=data[i+2],A=data[i+3];
+      const l=(R*.3+G*.59+B*.11);
+      if(A<20||l<22)continue;
+      const k=Math.min(RAMP.length-1,Math.floor(l/256*RAMP.length));
+      const ch=((c+r+Math.floor(el*6*(l/255)))%7===0)?WORD[(c+r)%WORD.length]:RAMP[k];
+      ctx.fillStyle='rgb('+Math.min(255,R*1.25|0)+','+Math.min(255,G*1.25|0)+','+Math.min(255,B*1.25|0)+')';
+      ctx.fillText(ch,c*CELLW,r*CELLH);n++;
+    }
+  }
+  document.getElementById('t').textContent='t '+el.toFixed(2).padStart(5,'0')+'s';
+  document.getElementById('hud').textContent='zoom '+(1-1/z).toFixed(2)+'   letters '+n.toLocaleString();
+  if(p<1||el<hold+dur+1)raf=requestAnimationFrame(frame);
+}
+function play(){
+  if(!img){document.getElementById('hint').textContent='Choose a photo first.';return}
+  picking=false;cancelAnimationFrame(raf);start=performance.now();raf=requestAnimationFrame(frame);
+}
+document.getElementById('file').addEventListener('change',e=>e.target.files[0]&&load(e.target.files[0]));
+document.getElementById('play').addEventListener('click',play);
+document.getElementById('dur').addEventListener('input',e=>document.getElementById('durv').textContent=e.target.value+'s');
+document.getElementById('zs').addEventListener('input',e=>document.getElementById('zsv').textContent=e.target.value+'x');
+ctx.fillStyle='#000';ctx.fillRect(0,0,CW,CH);
+</script>
+</body>
+</html>
