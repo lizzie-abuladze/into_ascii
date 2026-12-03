@@ -18,7 +18,7 @@ cd asciizoom
 pip install -e .
 ```
 
-Requires Python 3.9+ and a terminal with true-color support (Windows Terminal, iTerm2, VS Code, GNOME Terminal, Kitty and most modern terminals).
+Requires Python 3.10+ and a terminal with true-color support (Windows Terminal, iTerm2, VS Code, GNOME Terminal, Kitty and most modern terminals).
 
 ## Usage
 
